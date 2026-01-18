@@ -1,0 +1,596 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Reservoir Ledger</title>
+  <style>
+    :root{
+      --bg:#0b1220; --panel:#111a2e; --panel2:#0f172a; --text:#e8eefc; --muted:#a8b3cf;
+      --line:#243252; --good:#77d4b4; --warn:#f2c56a; --bad:#ff7a7a; --accent:#82b3ff;
+      --btn:#1b2a4a; --btn2:#22365e;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(1200px 800px at 20% 10%, #16244a 0%, var(--bg) 55%);
+      color:var(--text);
+    }
+    .wrap{max-width:980px; margin:0 auto; padding:18px;}
+    header{display:flex; gap:14px; align-items:flex-end; justify-content:space-between; margin-bottom:14px;}
+    h1{font-size:20px; margin:0; letter-spacing:.2px;}
+    .sub{color:var(--muted); font-size:12px; margin-top:4px;}
+    .tabs{display:flex; gap:10px; margin:14px 0;}
+    .tab{
+      border:1px solid var(--line); background:linear-gradient(180deg,var(--btn2),var(--btn));
+      color:var(--text); padding:10px 12px; border-radius:10px; cursor:pointer; font-weight:600;
+    }
+    .tab[aria-selected="true"]{outline:2px solid rgba(130,179,255,.5); border-color:rgba(130,179,255,.7);}
+    .grid{display:grid; grid-template-columns: 1.1fr .9fr; gap:14px;}
+    @media (max-width: 860px){ .grid{grid-template-columns:1fr;} }
+    .card{
+      background:linear-gradient(180deg, rgba(17,26,46,.95), rgba(15,23,42,.95));
+      border:1px solid var(--line);
+      border-radius:14px;
+      padding:14px;
+      box-shadow: 0 10px 24px rgba(0,0,0,.25);
+    }
+    .card h2{margin:0 0 10px 0; font-size:14px; color:var(--muted); font-weight:700; text-transform:uppercase; letter-spacing:.7px;}
+    label{display:block; font-size:12px; color:var(--muted); margin:10px 0 6px;}
+    select,input,textarea{
+      width:100%; padding:10px 10px; border-radius:10px;
+      border:1px solid var(--line); background:rgba(9,13,24,.65); color:var(--text);
+      outline:none;
+    }
+    input::placeholder, textarea::placeholder{color:rgba(168,179,207,.7)}
+    textarea{resize:vertical; min-height:70px;}
+    .row{display:flex; gap:10px; align-items:center;}
+    .row > *{flex:1;}
+    .btnbar{display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;}
+    button{
+      border:1px solid var(--line); background:linear-gradient(180deg,var(--btn2),var(--btn));
+      color:var(--text); padding:10px 12px; border-radius:10px; cursor:pointer; font-weight:700;
+    }
+    button.primary{border-color:rgba(119,212,180,.8); outline:none;}
+    button.danger{border-color:rgba(255,122,122,.7);}
+    button:active{transform:translateY(1px);}
+    .hint{font-size:12px; color:var(--muted); line-height:1.4;}
+    .pill{
+      display:inline-flex; gap:8px; align-items:center;
+      padding:6px 10px; border-radius:999px; border:1px solid var(--line);
+      background:rgba(9,13,24,.55); color:var(--muted); font-size:12px;
+    }
+    .pill b{color:var(--text); font-weight:800;}
+    .totals{display:flex; flex-direction:column; gap:8px;}
+    .totrow{
+      display:flex; justify-content:space-between; gap:10px;
+      padding:10px 10px; border-radius:12px; border:1px solid var(--line);
+      background:rgba(9,13,24,.45);
+    }
+    .name{color:var(--text); font-weight:700;}
+    .amt{font-variant-numeric: tabular-nums; font-weight:800;}
+    .amt.neg{color:var(--bad);}
+    .amt.pos{color:var(--good);}
+    table{width:100%; border-collapse:collapse; font-size:12px;}
+    th,td{padding:8px; border-bottom:1px solid rgba(36,50,82,.75); vertical-align:top;}
+    th{color:var(--muted); font-weight:800; text-align:left;}
+    .right{text-align:right;}
+    .muted{color:var(--muted);}
+    .footer{margin-top:14px; color:var(--muted); font-size:11px; line-height:1.4;}
+    .toast{margin-top:10px; font-size:12px; color:var(--good); display:none;}
+    .toast.show{display:block;}
+    .small{font-size:11px;}
+    .kbd{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+         background:rgba(9,13,24,.6); border:1px solid var(--line); padding:2px 6px; border-radius:8px; color:var(--text);}
+
+    /* NEW: +/- button next to Amount */
+    #negBtn{flex:0 0 auto; width:52px; padding:10px 0;}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Reservoir Ledger</h1>
+        <div class="sub">Manual posting. Negative numbers allowed. Local storage only.</div>
+      </div>
+      <div class="pill" title="Data is stored in your browser only.">
+        Storage: <b>Local</b>
+      </div>
+    </header>
+
+    <div class="tabs" role="tablist" aria-label="Pages">
+      <button class="tab" id="tab-post" role="tab" aria-selected="true" aria-controls="page-post">Post</button>
+      <button class="tab" id="tab-totals" role="tab" aria-selected="false" aria-controls="page-totals">Totals</button>
+    </div>
+
+    <!-- PAGE 1: POST -->
+    <section id="page-post" role="tabpanel" aria-labelledby="tab-post">
+      <div class="grid">
+        <div class="card">
+          <h2>Post an entry</h2>
+
+          <label for="reservoir">Choose reservoir</label>
+          <select id="reservoir"></select>
+
+          <div class="row">
+            <div>
+              <label for="amount">Amount (use ± to toggle negative)</label>
+              <div class="row" style="gap:10px;">
+                <input id="amount" inputmode="decimal" placeholder="e.g., 50 or 23.19" />
+                <button type="button" id="negBtn" title="Toggle negative">±</button>
+              </div>
+            </div>
+            <div>
+              <label for="when">Date/time (optional)</label>
+              <input id="when" type="datetime-local" />
+            </div>
+          </div>
+
+          <label for="note">Note (optional)</label>
+          <textarea id="note" placeholder="e.g., Weekly send / Costco / E-Pass replenishment"></textarea>
+
+          <div class="btnbar">
+            <button class="primary" id="postBtn" title="Shortcut: Ctrl/Command + Enter">Post Entry</button>
+            <button id="clearBtn">Clear Form</button>
+          </div>
+
+          <div id="toast" class="toast">Saved.</div>
+
+          <div class="footer">
+            <div class="hint">
+              <b>Quick rules:</b>
+              Positive = allocate. Negative = spend. This app does not enforce caps, budgets, or rules—Excel does that.
+            </div>
+            <div class="hint small" style="margin-top:8px;">
+              Shortcut: <span class="kbd">Ctrl</span> / <span class="kbd">Cmd</span> + <span class="kbd">Enter</span> posts the entry.
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Last 10 entries</h2>
+          <div id="recentWrap" class="hint">No entries yet.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 2: TOTALS -->
+    <section id="page-totals" role="tabpanel" aria-labelledby="tab-totals" hidden>
+      <div class="grid">
+        <div class="card">
+          <h2>Reservoir totals</h2>
+          <div id="totals" class="totals"></div>
+          <div style="margin-top:10px;" class="pill">
+            Grand total: <b id="grandTotal">$0.00</b>
+          </div>
+          <div class="footer hint">
+            Simple ledger only (no caps/enforcement).
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Ledger</h2>
+          <div class="btnbar" style="margin-top:0;">
+            <button id="exportBtn">Export JSON</button>
+            <button id="importBtn">Import JSON</button>
+            <button class="danger" id="resetBtn">Reset Data</button>
+          </div>
+          <input id="fileInput" type="file" accept="application/json" hidden />
+          <div style="margin-top:10px; overflow:auto; max-height:420px;">
+            <table>
+              <thead>
+                <tr>
+                  <th style="min-width:140px;">When</th>
+                  <th>Reservoir</th>
+                  <th class="right" style="min-width:110px;">Amount</th>
+                  <th>Note</th>
+                  <th class="right" style="min-width:90px;">Action</th>
+                </tr>
+              </thead>
+              <tbody id="ledgerBody"></tbody>
+            </table>
+          </div>
+          <div class="footer hint">
+            Import/Export is optional but recommended if you clear browser data or switch devices.
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+<script>
+(() => {
+  const STORAGE_KEY = "reservoir_ledger_v1";
+
+  // UPDATED: Removed Temp Liquidity — DO NOT USE (per your request)
+  const DEFAULT_RESERVOIRS = [
+    "Weekly Goings-On",
+    "Bills Reservoir",
+    "Electric",
+    "Sinking / Irregular"
+  ];
+
+  /** @typedef {{id:string, whenISO:string, reservoir:string, amount:number, note:string}} Entry */
+
+  /** @type {{reservoirs:string[], entries:Entry[]}} */
+  let state = loadState();
+
+  // --- DOM ---
+  const tabPost = document.getElementById("tab-post");
+  const tabTotals = document.getElementById("tab-totals");
+  const pagePost = document.getElementById("page-post");
+  const pageTotals = document.getElementById("page-totals");
+
+  const reservoirSel = document.getElementById("reservoir");
+  const amountEl = document.getElementById("amount");
+  const whenEl = document.getElementById("when");
+  const noteEl = document.getElementById("note");
+  const postBtn = document.getElementById("postBtn");
+  const clearBtn = document.getElementById("clearBtn");
+  const toast = document.getElementById("toast");
+  const negBtn = document.getElementById("negBtn"); // NEW
+
+  const totalsWrap = document.getElementById("totals");
+  const grandTotalEl = document.getElementById("grandTotal");
+  const ledgerBody = document.getElementById("ledgerBody");
+  const recentWrap = document.getElementById("recentWrap");
+
+  const exportBtn = document.getElementById("exportBtn");
+  const importBtn = document.getElementById("importBtn");
+  const resetBtn = document.getElementById("resetBtn");
+  const fileInput = document.getElementById("fileInput");
+
+  // --- Init ---
+  renderReservoirOptions();
+  renderAll();
+  amountEl.focus();
+
+  // --- Tabs ---
+  tabPost.addEventListener("click", () => setTab("post"));
+  tabTotals.addEventListener("click", () => setTab("totals"));
+
+  function setTab(which){
+    const isPost = which === "post";
+    tabPost.setAttribute("aria-selected", String(isPost));
+    tabTotals.setAttribute("aria-selected", String(!isPost));
+    pagePost.hidden = !isPost;
+    pageTotals.hidden = isPost;
+    if (isPost) amountEl.focus();
+  }
+
+  // --- NEW: +/- toggle for mobile keyboards without a minus key ---
+  negBtn.addEventListener("click", () => {
+    const v = (amountEl.value || "").trim();
+    if (!v) { amountEl.value = "-"; amountEl.focus(); return; }
+    if (v.startsWith("-")) amountEl.value = v.slice(1);
+    else amountEl.value = "-" + v;
+    amountEl.focus();
+  });
+
+  // --- Posting ---
+  postBtn.addEventListener("click", onPost);
+  clearBtn.addEventListener("click", () => clearForm(false));
+
+  // Ctrl/Cmd + Enter to post
+  window.addEventListener("keydown", (e) => {
+    const isEnter = e.key === "Enter";
+    const mod = e.ctrlKey || e.metaKey;
+    if (isEnter && mod) {
+      e.preventDefault();
+      onPost();
+    }
+  });
+
+  function onPost(){
+    const reservoir = reservoirSel.value;
+    const rawAmount = (amountEl.value || "").trim();
+    const note = (noteEl.value || "").trim();
+
+    const amt = parseAmount(rawAmount);
+    if (amt === null) return alert("Enter a valid amount. Examples: 50, -23.19");
+
+    const whenISO = whenEl.value
+      ? new Date(whenEl.value).toISOString()
+      : new Date().toISOString();
+
+    /** @type {Entry} */
+    const entry = {
+      id: cryptoId(),
+      whenISO,
+      reservoir,
+      amount: amt,
+      note
+    };
+
+    state.entries.unshift(entry);
+    saveState(state);
+    renderAll();
+    showToast("Saved.");
+    clearForm(true);
+  }
+
+  function clearForm(keepReservoir=false){
+    amountEl.value = "";
+    noteEl.value = "";
+    whenEl.value = "";
+    if (!keepReservoir) reservoirSel.selectedIndex = 0;
+    amountEl.focus();
+  }
+
+  function parseAmount(str){
+    if (!str) return null;
+    const cleaned = str.replace(/[$,\s]/g, "");
+    const n = Number(cleaned);
+    if (!Number.isFinite(n)) return null;
+    return Math.round(n * 100) / 100;
+  }
+
+  function cryptoId(){
+    if (window.crypto && crypto.getRandomValues) {
+      const a = new Uint32Array(3);
+      crypto.getRandomValues(a);
+      return [...a].map(x => x.toString(16)).join("-");
+    }
+    return String(Date.now()) + "-" + Math.random().toString(16).slice(2);
+  }
+
+  // --- Rendering ---
+  function renderAll(){
+    renderTotals();
+    renderLedger();
+    renderRecent();
+  }
+
+  function renderReservoirOptions(){
+    reservoirSel.innerHTML = "";
+    state.reservoirs.forEach((r) => {
+      const opt = document.createElement("option");
+      opt.value = r;
+      opt.textContent = r;
+      reservoirSel.appendChild(opt);
+    });
+  }
+
+  function computeTotals(){
+    const totals = {};
+    state.reservoirs.forEach(r => totals[r] = 0);
+    for (const e of state.entries){
+      if (!(e.reservoir in totals)) totals[e.reservoir] = 0;
+      totals[e.reservoir] = round2(totals[e.reservoir] + e.amount);
+    }
+    return totals;
+  }
+
+  function renderTotals(){
+    const totals = computeTotals();
+    totalsWrap.innerHTML = "";
+    let grand = 0;
+
+    for (const r of state.reservoirs){
+      const v = totals[r] ?? 0;
+      grand = round2(grand + v);
+
+      const row = document.createElement("div");
+      row.className = "totrow";
+
+      const left = document.createElement("div");
+      left.className = "name";
+      left.textContent = r;
+
+      const right = document.createElement("div");
+      right.className = "amt " + (v < 0 ? "neg" : (v > 0 ? "pos" : ""));
+      right.textContent = money(v);
+
+      row.appendChild(left);
+      row.appendChild(right);
+      totalsWrap.appendChild(row);
+    }
+
+    grandTotalEl.textContent = money(grand);
+  }
+
+  function renderLedger(){
+    ledgerBody.innerHTML = "";
+
+    if (state.entries.length === 0){
+      ledgerBody.innerHTML = `<tr><td colspan="5" class="muted">No entries yet.</td></tr>`;
+      return;
+    }
+
+    for (const e of state.entries){
+      const tr = document.createElement("tr");
+
+      const tdWhen = document.createElement("td");
+      tdWhen.textContent = prettyWhen(e.whenISO);
+
+      const tdRes = document.createElement("td");
+      tdRes.textContent = e.reservoir;
+
+      const tdAmt = document.createElement("td");
+      tdAmt.className = "right";
+      tdAmt.textContent = money(e.amount);
+
+      const tdNote = document.createElement("td");
+      tdNote.textContent = e.note || "";
+
+      const tdAct = document.createElement("td");
+      tdAct.className = "right";
+      const del = document.createElement("button");
+      del.textContent = "Delete";
+      del.style.padding = "6px 10px";
+      del.style.fontSize = "11px";
+      del.addEventListener("click", () => {
+        const ok = confirm("Delete this entry?");
+        if (!ok) return;
+        state.entries = state.entries.filter(x => x.id !== e.id);
+        saveState(state);
+        renderAll();
+      });
+      tdAct.appendChild(del);
+
+      tr.appendChild(tdWhen);
+      tr.appendChild(tdRes);
+      tr.appendChild(tdAmt);
+      tr.appendChild(tdNote);
+      tr.appendChild(tdAct);
+
+      ledgerBody.appendChild(tr);
+    }
+  }
+
+  function renderRecent(){
+    if (state.entries.length === 0){
+      recentWrap.textContent = "No entries yet.";
+      return;
+    }
+
+    const slice = state.entries.slice(0,10);
+    const rows = slice.map(e => {
+      const amt = money(e.amount);
+      const signClass = e.amount < 0 ? "neg" : (e.amount > 0 ? "pos" : "");
+      return `
+        <div class="totrow" style="padding:8px 10px;">
+          <div>
+            <div class="name" style="font-size:12px;">${escapeHtml(e.reservoir)}</div>
+            <div class="muted" style="font-size:11px;">${escapeHtml(prettyWhen(e.whenISO))}${e.note ? " • " + escapeHtml(e.note) : ""}</div>
+          </div>
+          <div class="amt ${signClass}" style="min-width:110px; text-align:right;">${escapeHtml(amt)}</div>
+        </div>
+      `;
+    }).join("");
+
+    recentWrap.innerHTML = rows;
+  }
+
+  function prettyWhen(iso){
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleString([], {year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit"});
+  }
+
+  function money(n){
+    const sign = n < 0 ? "-" : "";
+    const abs = Math.abs(n);
+    return sign + "$" + abs.toFixed(2);
+  }
+
+  function round2(n){ return Math.round(n*100)/100; }
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, (c) => ({
+      "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+    }[c]));
+  }
+
+  // --- Import / Export / Reset ---
+  exportBtn.addEventListener("click", () => {
+    const data = JSON.stringify(state, null, 2);
+    const blob = new Blob([data], {type:"application/json"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `reservoir-ledger-${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  importBtn.addEventListener("click", () => fileInput.click());
+
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    try{
+      const text = await file.text();
+      const incoming = JSON.parse(text);
+
+      if (!incoming || !Array.isArray(incoming.entries) || !Array.isArray(incoming.reservoirs)){
+        alert("Invalid file format.");
+        return;
+      }
+
+      const cleaned = {
+        reservoirs: incoming.reservoirs.map(String),
+        entries: incoming.entries
+          .map(e => ({
+            id: String(e.id || cryptoId()),
+            whenISO: String(e.whenISO || new Date().toISOString()),
+            reservoir: String(e.reservoir || ""),
+            amount: Number(e.amount),
+            note: String(e.note || "")
+          }))
+          .filter(e => e.reservoir && Number.isFinite(e.amount))
+      };
+
+      // Ensure our default reservoirs exist (so imports from older versions don't break UI)
+      for (const r of DEFAULT_RESERVOIRS){
+        if (!cleaned.reservoirs.includes(r)) cleaned.reservoirs.push(r);
+      }
+
+      state = cleaned;
+      saveState(state);
+      renderReservoirOptions();
+      renderAll();
+      showToast("Imported.");
+      fileInput.value = "";
+    } catch (err){
+      alert("Could not import. Make sure it's a valid JSON export from this app.");
+    }
+  });
+
+  resetBtn.addEventListener("click", () => {
+    const ok = confirm("This will erase ALL ledger data stored in this browser. Continue?");
+    if (!ok) return;
+    state = { reservoirs: [...DEFAULT_RESERVOIRS], entries: [] };
+    saveState(state);
+    renderReservoirOptions();
+    renderAll();
+    showToast("Reset complete.");
+    setTab("post");
+  });
+
+  // --- Storage ---
+  function loadState(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return { reservoirs: [...DEFAULT_RESERVOIRS], entries: [] };
+      const parsed = JSON.parse(raw);
+
+      const reservoirs = Array.isArray(parsed.reservoirs) && parsed.reservoirs.length
+        ? parsed.reservoirs.map(String)
+        : [...DEFAULT_RESERVOIRS];
+
+      const entries = Array.isArray(parsed.entries)
+        ? parsed.entries.map(e => ({
+            id: String(e.id || cryptoId()),
+            whenISO: String(e.whenISO || new Date().toISOString()),
+            reservoir: String(e.reservoir || ""),
+            amount: Number(e.amount),
+            note: String(e.note || "")
+          })).filter(e => e.reservoir && Number.isFinite(e.amount))
+        : [];
+
+      // Ensure defaults exist
+      for (const r of DEFAULT_RESERVOIRS){
+        if (!reservoirs.includes(r)) reservoirs.push(r);
+      }
+
+      return { reservoirs, entries };
+    } catch {
+      return { reservoirs: [...DEFAULT_RESERVOIRS], entries: [] };
+    }
+  }
+
+  function saveState(s){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+  }
+
+  function showToast(msg){
+    toast.textContent = msg;
+    toast.classList.add("show");
+    setTimeout(() => toast.classList.remove("show"), 1200);
+  }
+})();
+</script>
+</body>
+</html>
